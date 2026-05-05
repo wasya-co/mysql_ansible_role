@@ -1,0 +1,51 @@
+##
+## I don't think it works...
+##
+
+---
+- name: Install MySQL packages
+  apt:
+    name:
+      - mysql-server
+      - python3-pymysql
+    state: present
+    update_cache: yes
+
+- name: Ensure MySQL is running
+  service:
+    name: mysql
+    state: started
+    enabled: true
+
+# - name: Set root password
+#   become: true
+#   community.mysql.mysql_user:
+#     name: root
+#     host: "%"
+#     password: "{{ mysql_root_password }}"
+#     login_unix_socket: /var/run/mysqld/mysqld.sock
+#     priv: "*.*:ALL,GRANT"
+#     state: present
+
+- name: Create root remote user via SQL
+  ansible.builtin.command: >
+    mysql -e "
+    CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '{{ mysql_root_password }}';
+    GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+    "
+  become: true
+
+- name: Configure bind address
+  lineinfile:
+    path: /etc/mysql/mysql.conf.d/mysqld.cnf
+    regexp: '^bind-address'
+    line: "bind-address = {{ mysql_bind_address }}"
+  notify: Restart mysql
+
+- name: Configure port
+  lineinfile:
+    path: /etc/mysql/mysql.conf.d/mysqld.cnf
+    regexp: '^port'
+    line: "port = {{ mysql_port }}"
+  notify: Restart mysql
+

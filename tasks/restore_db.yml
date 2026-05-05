@@ -1,0 +1,65 @@
+---
+- name: Install dependencies
+  ansible.builtin.apt:
+    name:
+      - unzip
+      - curl
+    state: present
+    update_cache: yes
+
+
+- name: Download AWS CLI v2
+  ansible.builtin.get_url:
+    url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+    dest: /tmp/awscliv2.zip
+    mode: '0644'
+- name: Extract AWS CLI v2
+  ansible.builtin.unarchive:
+    src: /tmp/awscliv2.zip
+    dest: /tmp
+    remote_src: yes
+- name: Install AWS CLI v2
+  ansible.builtin.command: /tmp/aws/install
+  args:
+    creates: /usr/local/bin/aws
+
+
+
+
+- ansible.builtin.file:
+    path: "/opt/backup"
+    state: directory
+    recurse: yes
+
+- name: Download backup from S3
+  ansible.builtin.command: >
+    aws s3 cp s3://ish-backups/{{ restore_from_archive_path }} .
+  args:
+    chdir: /opt/backup
+
+- name: Extract backup archive
+  ansible.builtin.unarchive:
+    src: "/opt/backup/{{ restore_from_archive_name }}.sql.tar.gz"
+    dest: /opt/backup
+    remote_src: yes
+
+- name: Drop database
+  community.mysql.mysql_db:
+    name: "{{ mysql_db }}"
+    state: absent
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_host: 127.0.0.1
+
+- name: Create database
+  community.mysql.mysql_db:
+    name: "{{ mysql_db }}"
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_host: 127.0.0.1
+
+- name: Import sql
+  ansible.builtin.shell: >
+    mysql -u root -p"{{ mysql_root_password }}" -P {{ mysql_host_port }} -h 127.0.0.1 {{ mysql_db }}
+    < /opt/backup/{{ restore_from_archive_name }}.sql

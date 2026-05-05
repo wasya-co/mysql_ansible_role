@@ -1,0 +1,34 @@
+
+- name: Create directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - "{{ data_dir }}"
+    - "{{ config_dir }}"
+  become: yes
+
+- name: MySQL config
+  template:
+    src: my.cnf
+    dest: "{{ config_dir }}/my.cnf"
+    mode: "0644"
+  become: yes
+
+- name: create shared-net
+  community.docker.docker_network:
+    name: internal_net
+
+- name: docker-compose 0.0.0
+  template:
+    src: docker-compose.yml
+    dest: /opt/mysql/docker-compose.yml
+    mode: "0644"
+  become: yes
+
+- name: Start MySQL container
+  community.docker.docker_compose_v2:
+    project_src: /opt/mysql
+    state: present
+  become: yes
