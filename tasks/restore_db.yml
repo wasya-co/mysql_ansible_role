@@ -4,18 +4,15 @@
     name:
       - unzip
       - curl
+      - mysql-client
     state: present
     update_cache: yes
-- name: Ensure pip is installed
-  become: true
-  package:
-    name: python3-pip
+- name: Install PyMySQL (Debian/Ubuntu)
+  apt:
+    name: python3-pymysql
     state: present
-- name: Install PyMySQL for MySQL modules
-  become: true
-  pip:
-    name: PyMySQL
-    executable: pip3
+    update_cache: yes
+  when: ansible_os_family == "Debian"
 
 - name: Download AWS CLI v2
   ansible.builtin.get_url:
@@ -52,21 +49,11 @@
     dest: /opt/backup
     remote_src: yes
 
-- name: Drop database
-  community.mysql.mysql_db:
-    name: "{{ mysql_db }}"
-    state: absent
-    login_user: root
-    login_password: "{{ mysql_root_password }}"
-    login_host: 127.0.0.1
+- name: Recreate database
+  ansible.builtin.shell: >
+    mysql -u root -p"{{ mysql_root_password }}" -P {{ mysql_host_port }} -h 127.0.0.1 {{ mysql_db }} \
+      -e "drop database if exists {{ mysql_db }} ; create database {{ mysql_db }} ;"
 
-- name: Create database
-  community.mysql.mysql_db:
-    name: "{{ mysql_db }}"
-    state: present
-    login_user: root
-    login_password: "{{ mysql_root_password }}"
-    login_host: 127.0.0.1
 
 - name: Import sql
   ansible.builtin.shell: >
