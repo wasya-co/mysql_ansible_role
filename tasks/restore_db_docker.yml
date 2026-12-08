@@ -28,20 +28,22 @@
       "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -e \
       'DROP DATABASE IF EXISTS {{ app.db_name }}; CREATE DATABASE {{ app.db_name }};'"
   changed_when: false
-  no_log: true
 
 - name: Import database
   ansible.builtin.shell: |
     docker exec mysql sh -c \
-      "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -P 3306 {{ app.db_name }} \
+      "mysql -u {{ app.db_user }} -p'{{ app.db_password }}' -h '{{ app.db_host }}' -P 3306 {{ app.db_name }} \
       < /opt/tmp/{{ today }}_{{ db_name_from }}.sql"
+  args:
+    chdir: /opt/projects/docker_drupal
   changed_when: false
-  no_log: true
 
 - name: Clear Drupal cache
   ansible.builtin.shell: |
     docker exec drup10 sh -c \
       ". ~/.bashrc && drush -l {{ domain }} cr"
+  args:
+    chdir: /opt/projects/docker_drupal
   changed_when: false
 
 - name: Report success
