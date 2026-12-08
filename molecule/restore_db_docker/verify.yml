@@ -1,0 +1,24 @@
+---
+- name: Verify proxy_vsite
+  hosts: molecule
+  become: true
+  tasks:
+    - name: Check site config
+      ansible.builtin.stat:
+        path: /etc/nginx/sites-available/tasty-12
+      register: site_config
+
+    - name: Check enabled site symlink
+      ansible.builtin.stat:
+        path: /etc/nginx/sites-enabled/tasty-12
+      register: site_link
+
+    - name: Check nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Assert proxy_vsite is configured
+      ansible.builtin.assert:
+        that:
+          - site_config.stat.exists
+          - site_link.stat.islnk

@@ -1,49 +1,44 @@
 
+# vars:
+#   backup_dir: /opt/projects/docker_drupal/volumes/tmp
+#   backup_file: "{{ today }}_{{ dbname }}.sql.tar.gz"
+#   backup_s3: "s3://ish-backups/{{ ansible_date_time.year }}/{{ ansible_date_time.year }}{{ ansible_date_time.month }}/{{ backup_file }}"
+
 ---
-- name: Restore Drupal database
-  hosts: all
-  become: true
+- name: Download database
+  ansible.builtin.command:
+    argv:
+      - aws
+      - s3
+      - cp
+      - "{{ backup_s3 }}"
+      - "{{ backup_dir }}/{{ backup_file }}"
 
-  vars:
-    backup_dir: /opt/projects/docker_drupal/volumes/tmp
-    backup_file: "{{ today }}_{{ dbname }}.sql.tar.gz"
-    backup_s3: "s3://ish-backups/{{ ansible_date_time.year }}/{{ ansible_date_time.year }}{{ ansible_date_time.month }}/{{ backup_file }}"
+- name: Extract database
+  ansible.builtin.unarchive:
+    src: "{{ backup_dir }}/{{ backup_file }}"
+    dest: "{{ backup_dir }}"
+    remote_src: true
 
-  tasks:
-    - name: Download database backup
-      ansible.builtin.command:
-        argv:
-          - aws
-          - s3
-          - cp
-          - "{{ backup_s3 }}"
-          - "{{ backup_dir }}/{{ backup_file }}"
+- name: Drop and recreate database
+  ansible.builtin.shell: |
+    docker exec mysql sh -c \
+      "mysql -u root -p'{{ p }}' -h '{{ host }}' -e \
+      'DROP DATABASE IF EXISTS {{ dbname2 }}; CREATE DATABASE {{ dbname2 }};'"
+  no_log: true
 
-    - name: Extract database backup
-      ansible.builtin.unarchive:
-        src: "{{ backup_dir }}/{{ backup_file }}"
-        dest: "{{ backup_dir }}"
-        remote_src: true
+- name: Import database
+  ansible.builtin.shell: |
+    docker exec mysql sh -c \
+      "mysql -u root -p'{{ p }}' -h '{{ host }}' -P 3306 {{ dbname2 }} \
+      < /opt/tmp/{{ backup_file | regex_replace('\.tar\.gz$', '') }}"
+  no_log: true
 
-    - name: Drop and recreate database
-      ansible.builtin.shell: |
-        docker exec mysql sh -c \
-          "mysql -u root -p'{{ p }}' -h '{{ host }}' -e \
-          'DROP DATABASE IF EXISTS {{ dbname2 }}; CREATE DATABASE {{ dbname2 }};'"
-      no_log: true
+- name: Clear Drupal cache
+  ansible.builtin.shell: |
+    docker exec wasyaco_com sh -c \
+      ". ~/.bashrc && drush -l {{ domain }} cr"
 
-    - name: Import database
-      ansible.builtin.shell: |
-        docker exec mysql sh -c \
-          "mysql -u root -p'{{ p }}' -h '{{ host }}' -P 3306 {{ dbname2 }} \
-          < /opt/tmp/{{ backup_file | regex_replace('\.tar\.gz$', '') }}"
-      no_log: true
-
-    - name: Clear Drupal cache
-      ansible.builtin.shell: |
-        docker exec wasyaco_com sh -c \
-          ". ~/.bashrc && drush -l wasyaco.com cr"
-
-    - name: Report success
-      ansible.builtin.debug:
-        msg: "ok"
+- name: Report success
+  ansible.builtin.debug:
+    msg: "ok"

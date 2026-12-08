@@ -1,0 +1,51 @@
+
+---
+- name: Verify nginx installation
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Check nginx package
+      ansible.builtin.package:
+        name: nginx
+        state: present
+      check_mode: true
+      register: nginx_package
+
+    - name: Check backup directory
+      ansible.builtin.stat:
+        path: /opt/tmp
+      register: backup_dir
+
+    - name: Check certificate
+      ansible.builtin.stat:
+        path: /opt/tmp/fullchain.pem
+      register: certificate
+
+    - name: Check private key
+      ansible.builtin.stat:
+        path: /opt/tmp/privkey.pem
+      register: private_key
+
+    - name: Check nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Check enabled site symlink
+      ansible.builtin.stat:
+        path: /etc/nginx/sites-enabled/default
+      register: site_link
+
+    - name: Check proxy headers
+      ansible.builtin.stat:
+        path: /etc/nginx/conf.d/proxy_headers.conf
+      register: proxy_headers
+
+    - name: Assert expected files exist
+      ansible.builtin.assert:
+        that:
+          - backup_dir.stat.isdir
+          - certificate.stat.exists
+          - private_key.stat.exists
+          - site_link.stat.islnk
+          - proxy_headers.stat.exists

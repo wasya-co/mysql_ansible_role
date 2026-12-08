@@ -1,0 +1,126 @@
+---
+- name: Create
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    molecule_inventory:
+      all:
+        hosts: {}
+        children:
+          molecule:
+            hosts: {}
+  tasks:
+    - name: Create molecule container
+      ansible.builtin.shell: |
+        set -eu
+        name="{{ item.name }}"
+
+        if docker inspect "$name" >/dev/null 2>&1; then
+          docker start "$name" >/dev/null
+          echo "exists"
+          exit 0
+        fi
+
+        extra_args=""
+        {% if item.privileged | default(false) %}
+        extra_args="$extra_args --privileged"
+        {% endif %}
+        {% if item.cgroupns_mode is defined %}
+        extra_args="$extra_args --cgroupns {{ item.cgroupns_mode | quote }}"
+        {% endif %}
+        {% for volume in item.volumes | default([]) %}
+        extra_args="$extra_args --volume {{ volume | quote }}"
+        {% endfor %}
+
+        # shellcheck disable=SC2086
+        docker run --detach \
+          --name "$name" \
+          --log-driver json-file \
+          $extra_args \
+          {{ item.image | quote }}{% if item.command is defined %} \
+          {{ item.command | quote }}{% endif %}
+
+        echo "created"
+      args:
+        executable: /bin/sh
+      register: create_container
+      changed_when: create_container.stdout | trim == "created"
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Wait for container to be running
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - --format
+          - "{% raw %}{{.State.Running}}{% endraw %}"
+          - "{{ item.name }}"
+      register: container_running
+      until: container_running.stdout | trim == "true"
+      retries: 30
+      delay: 2
+      changed_when: false
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Add container to molecule inventory
+      vars:
+        inventory_partial_yaml: |
+          all:
+            children:
+              molecule:
+                hosts:
+                  "{{ item.name }}":
+                    ansible_connection: community.docker.docker
+                    ansible_user: root
+      ansible.builtin.set_fact:
+        molecule_inventory: >
+          {{ molecule_inventory | combine(inventory_partial_yaml | from_yaml, recursive=true) }}
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Write molecule inventory
+      ansible.builtin.copy:
+        content: "{{ molecule_inventory | to_yaml }}"
+        dest: "{{ molecule_ephemeral_directory }}/inventory/molecule_inventory.yml"
+        mode: "0600"
+
+    - name: Refresh inventory
+      ansible.builtin.meta: refresh_inventory
+
+    - name: Assert molecule group exists
+      ansible.builtin.assert:
+        that:
+          - "'molecule' in groups"
+        fail_msg: "molecule group was not found in inventory groups: {{ groups }}"
+
+- name: Validate containers via docker exec
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Check uname inside container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ item.name }}"
+          - uname
+          - -a
+      register: uname_result
+      changed_when: false
+      loop: "{{ molecule_yml.platforms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Display uname
+      ansible.builtin.debug:
+        msg: "{{ item.stdout }}"
+      loop: "{{ uname_result.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"

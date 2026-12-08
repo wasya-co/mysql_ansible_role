@@ -1,0 +1,33 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ../../../../molecule/requirements.yml
+driver:
+  name: default
+platforms:
+  - name: molecule-mysql-restore_db_docker
+    image: geerlingguy/docker-ubuntu2204-ansible:latest
+    pre_build_image: true
+    privileged: true
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+provisioner:
+  name: ansible
+  playbooks:
+    create: ../../../../molecule/create.yml
+    destroy: ../../../../molecule/destroy.yml
+  env:
+    ANSIBLE_PIPELINING: "true"
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
+  inventory:
+    host_vars:
+      nginx-proxy-vsite:
+        appliance_slug: tasty-12
+        domain: tasty-12.example.com
+        app_port: 3000
+        certbot_enabled: false
+verifier:
+  name: ansible
