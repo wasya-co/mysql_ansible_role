@@ -1,12 +1,17 @@
-
 ---
+- name: Ensure backup directory exists
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    mode: "0755"
+
 - name: Download database
   ansible.builtin.command:
     argv:
       - aws
       - s3
       - cp
-      - "s3://ish-backups/{{ ansible_date_time.year }}/{{ ansible_date_time.year }}{{ ansible_date_time.month }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
+      - "s3://ish-backups/{{ ansible_facts['date_time']['year'] }}/{{ ansible_facts['date_time']['year'] }}{{ ansible_facts['date_time']['month'] }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
       - "{{ backup_dir }}/"
 
 - name: Extract database
@@ -25,13 +30,13 @@
 - name: Import database
   ansible.builtin.shell: |
     docker exec mysql sh -c \
-      "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -P 3306 {{ app.db_name  }} \
+      "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -P 3306 {{ app.db_name }} \
       < /opt/tmp/{{ today }}_{{ db_name_from }}.sql"
   no_log: true
 
 - name: Clear Drupal cache
   ansible.builtin.shell: |
-    docker exec {{ appliance_slug }} sh -c \
+    docker exec drup10 sh -c \
       ". ~/.bashrc && drush -l {{ domain }} cr"
 
 - name: Report success

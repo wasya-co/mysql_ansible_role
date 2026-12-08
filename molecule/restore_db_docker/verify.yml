@@ -1,24 +1,25 @@
 ---
-- name: Verify proxy_vsite
+- name: Verify restore_db_docker
   hosts: molecule
   become: true
+  vars:
+    backup_dir: /opt/projects/docker_drupal/volumes/tmp
+    today: "20260101"
+    db_name_from: tmp_trash
   tasks:
-    - name: Check site config
+    - name: Check downloaded archive
       ansible.builtin.stat:
-        path: /etc/nginx/sites-available/tasty-12
-      register: site_config
+        path: "{{ backup_dir }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
+      register: archive
 
-    - name: Check enabled site symlink
+    - name: Check extracted SQL
       ansible.builtin.stat:
-        path: /etc/nginx/sites-enabled/tasty-12
-      register: site_link
+        path: "{{ backup_dir }}/{{ today }}_{{ db_name_from }}.sql"
+      register: sql_file
 
-    - name: Check nginx configuration
-      ansible.builtin.command: nginx -t
-      changed_when: false
-
-    - name: Assert proxy_vsite is configured
+    - name: Assert restore artifacts exist
       ansible.builtin.assert:
         that:
-          - site_config.stat.exists
-          - site_link.stat.islnk
+          - archive.stat.exists
+          - sql_file.stat.exists
+        fail_msg: "Expected restore_db_docker to download and extract the SQL archive"

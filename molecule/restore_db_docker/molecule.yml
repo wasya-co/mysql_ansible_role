@@ -20,6 +20,7 @@ provisioner:
   playbooks:
     create: ../../../../molecule/create.yml
     destroy: ../../../../molecule/destroy.yml
+    prepare: prepare.yml
   env:
     ANSIBLE_PIPELINING: "true"
     ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
@@ -27,8 +28,14 @@ provisioner:
     host_vars:
       molecule-mysql-restore_db_docker:
         backup_dir: /opt/projects/docker_drupal/volumes/tmp
-        db_name_from: "tmp_trash"
-        today: '20260101'
+        db_name_from: tmp_trash
+        today: "20260101"
+        appliance_slug: wasyaco_com
+        domain: wasyaco.com
+        app:
+          db_password: molecule-s3cret
+          db_host: 127.0.0.1
+          db_name: molecule_db
 
 verifier:
   name: ansible

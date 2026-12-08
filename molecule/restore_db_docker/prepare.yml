@@ -1,0 +1,85 @@
+---
+- name: Prepare
+  hosts: molecule
+  gather_facts: false
+  become: true
+  vars:
+    backup_dir: /opt/projects/docker_drupal/volumes/tmp
+    fixture_name: 20260101_tmp_trash.sql
+    fixture_archive: 20260101_tmp_trash.sql.tar.gz
+  tasks:
+    - name: Install archive tools
+      ansible.builtin.apt:
+        name:
+          - tar
+          - gzip
+        state: present
+        update_cache: true
+
+    - name: Create fixture and backup directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /opt/molecule-fixtures
+        - "{{ backup_dir }}"
+
+    - name: Create SQL fixture
+      ansible.builtin.copy:
+        dest: "/opt/molecule-fixtures/{{ fixture_name }}"
+        mode: "0644"
+        content: |
+          CREATE TABLE IF NOT EXISTS molecule_probe (id INT);
+          INSERT INTO molecule_probe VALUES (1);
+
+    - name: Pack SQL fixture archive
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czf
+          - "/opt/molecule-fixtures/{{ fixture_archive }}"
+          - -C
+          - /opt/molecule-fixtures
+          - "{{ fixture_name }}"
+      args:
+        creates: "/opt/molecule-fixtures/{{ fixture_archive }}"
+
+    - name: Install mock aws CLI
+      ansible.builtin.copy:
+        dest: /usr/local/bin/aws
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # Molecule stub for: aws s3 cp <s3-uri> <dest-dir>
+          set -e
+          if [ "$1" = "s3" ] && [ "$2" = "cp" ]; then
+            src_uri="$3"
+            dest="$4"
+            archive="$(basename "$src_uri")"
+            fixture="/opt/molecule-fixtures/${archive}"
+            if [ ! -f "$fixture" ]; then
+              echo "fixture not found: ${fixture}" >&2
+              exit 1
+            fi
+            case "$dest" in
+              */) cp "$fixture" "${dest}${archive}" ;;
+              *) cp "$fixture" "$dest" ;;
+            esac
+            exit 0
+          fi
+          echo "unsupported aws invocation: $*" >&2
+          exit 1
+
+    - name: Install mock docker CLI
+      ansible.builtin.copy:
+        dest: /usr/local/bin/docker
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # Molecule stub for docker exec used by restore_db_docker
+          if [ "$1" = "exec" ]; then
+            exit 0
+          fi
+          echo "unsupported docker invocation: $*" >&2
+          exit 1
