@@ -13,18 +13,21 @@
       - cp
       - "s3://ish-backups/{{ ansible_facts['date_time']['year'] }}/{{ ansible_facts['date_time']['year'] }}{{ ansible_facts['date_time']['month'] }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
       - "{{ backup_dir }}/"
+    creates: "{{ backup_dir }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
 
 - name: Extract database
   ansible.builtin.unarchive:
     src: "{{ backup_dir }}/{{ today }}_{{ db_name_from }}.sql.tar.gz"
     dest: "{{ backup_dir }}"
     remote_src: true
+    creates: "{{ backup_dir }}/{{ today }}_{{ db_name_from }}.sql"
 
 - name: Drop and recreate database
   ansible.builtin.shell: |
     docker exec mysql sh -c \
       "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -e \
       'DROP DATABASE IF EXISTS {{ app.db_name }}; CREATE DATABASE {{ app.db_name }};'"
+  changed_when: false
   no_log: true
 
 - name: Import database
@@ -32,12 +35,14 @@
     docker exec mysql sh -c \
       "mysql -u root -p'{{ app.db_password }}' -h '{{ app.db_host }}' -P 3306 {{ app.db_name }} \
       < /opt/tmp/{{ today }}_{{ db_name_from }}.sql"
+  changed_when: false
   no_log: true
 
 - name: Clear Drupal cache
   ansible.builtin.shell: |
     docker exec drup10 sh -c \
       ". ~/.bashrc && drush -l {{ domain }} cr"
+  changed_when: false
 
 - name: Report success
   ansible.builtin.debug:
