@@ -14,6 +14,7 @@ platforms:
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
     cgroupns_mode: host
+
 provisioner:
   name: ansible
   playbooks:
@@ -24,10 +25,10 @@ provisioner:
     ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
   inventory:
     host_vars:
-      nginx-proxy-vsite:
-        appliance_slug: tasty-12
-        domain: tasty-12.example.com
-        app_port: 3000
-        certbot_enabled: false
+      molecule-mysql-restore_db_docker:
+        backup_dir: /opt/projects/docker_drupal/volumes/tmp
+        db_name_from: "tmp_trash"
+        today: '20260101'
+
 verifier:
   name: ansible
